@@ -131,6 +131,10 @@ Response `200 OK`:
 ]
 ```
 
+### `GET /`
+
+A small HTML landing page describing the API, with links to the interactive reference (`/scalar/v1`), the OpenAPI schema, `/api/cities`, an example tournament query and `/health`. Not included in the OpenAPI schema.
+
 ### `GET /health`
 
 Plain liveness check. Returns `200 OK` with body `"Healthy"`. Not authenticated, not included in OpenAPI schema.

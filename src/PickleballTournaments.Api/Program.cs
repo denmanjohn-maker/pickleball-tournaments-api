@@ -69,6 +69,7 @@ using (var scope = app.Services.CreateScope())
 app.MapOpenApi();
 app.MapScalarApiReference();
 
+app.MapGet("/", () => Results.Content(LandingPage.Html, "text/html; charset=utf-8")).ExcludeFromDescription();
 app.MapGet("/health", () => Results.Ok("Healthy")).ExcludeFromDescription();
 
 app.MapTournamentEndpoints();
