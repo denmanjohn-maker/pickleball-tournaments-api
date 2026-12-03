@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -63,20 +64,31 @@ public partial class PickleballBracketsScraper(
         MetroCity city, DateOnly from, DateOnly to, int page, ScrapingOptions opts, CancellationToken ct)
     {
         var actionId = await discovery.GetActionIdAsync(ct);
-        var response = await PostAsync(actionId, city, from, to, page, opts, ct);
+        var (response, status) = await PostAsync(actionId, city, from, to, page, opts, ct);
 
-        // A stale action ID (site redeployed) surfaces as a failed/empty flight response.
+        // A stale action ID (the site redeployed) surfaces either as a non-success HTTP status
+        // (Next.js answers 404 for an unknown server action) or as a flight response with no data.
+        // Either way, drop the cached ID, re-discover it and try once more.
         if (response?.Data is null)
         {
-            logger.LogWarning("getTournaments failed with cached action ID; re-discovering");
+            logger.LogWarning(
+                "getTournaments failed with cached action ID (HTTP {Status}); re-discovering", (int)status);
             actionId = await discovery.RefreshAsync(ct);
-            response = await PostAsync(actionId, city, from, to, page, opts, ct);
+            (response, status) = await PostAsync(actionId, city, from, to, page, opts, ct);
+
+            if (!IsSuccess(status))
+                throw new HttpRequestException(
+                    $"getTournaments returned HTTP {(int)status} for {city.Name} even after re-discovering the action ID.",
+                    inner: null,
+                    statusCode: status);
         }
 
         return response;
     }
 
-    private async Task<GetTournamentsResponse?> PostAsync(
+    private static bool IsSuccess(HttpStatusCode status) => (int)status is >= 200 and <= 299;
+
+    private async Task<(GetTournamentsResponse? Response, HttpStatusCode Status)> PostAsync(
         string actionId, MetroCity city, DateOnly from, DateOnly to, int page, ScrapingOptions opts, CancellationToken ct)
     {
         var box = GeoService.BoundingBoxFor(city.Latitude, city.Longitude, opts.RadiusMiles);
@@ -101,9 +113,11 @@ public partial class PickleballBracketsScraper(
         request.Headers.Add("Next-Action", actionId);
 
         using var httpResponse = await http.SendAsync(request, ct);
-        httpResponse.EnsureSuccessStatusCode();
+        if (!httpResponse.IsSuccessStatusCode)
+            return (null, httpResponse.StatusCode);
+
         var flight = await httpResponse.Content.ReadAsStringAsync(ct);
-        return FlightResponseParser.Parse(flight);
+        return (FlightResponseParser.Parse(flight), httpResponse.StatusCode);
     }
 
     private static ScrapedTournament? Map(TournamentItem item, MetroCity metro, ScrapingOptions opts)

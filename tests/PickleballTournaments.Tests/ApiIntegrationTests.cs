@@ -34,6 +34,22 @@ public class ApiIntegrationTests : IClassFixture<ApiIntegrationTests.TestApiFact
     }
 
     [Fact]
+    public async Task GetRoot_ReturnsLandingPageThatLinksToWorkingDocs()
+    {
+        var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("/");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Pickleball Tournaments API", html);
+        Assert.Contains("/scalar/v1", html);
+
+        var docs = await client.GetAsync("/scalar/v1");
+        Assert.Equal(HttpStatusCode.OK, docs.StatusCode);
+    }
+
+    [Fact]
     public async Task GetTournament_UnknownId_Returns404()
     {
         var client = _factory.CreateClient();
